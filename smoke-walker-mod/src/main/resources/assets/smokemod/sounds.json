@@ -1,0 +1,44 @@
+{
+ "shift_in": {
+  "subtitle": "subtitles.smokemod",
+  "sounds": [
+   "smokemod:shift_in"
+  ]
+ },
+ "shift_out": {
+  "subtitle": "subtitles.smokemod",
+  "sounds": [
+   "smokemod:shift_out"
+  ]
+ },
+ "surge": {
+  "subtitle": "subtitles.smokemod",
+  "sounds": [
+   "smokemod:surge"
+  ]
+ },
+ "grip": {
+  "subtitle": "subtitles.smokemod",
+  "sounds": [
+   "smokemod:grip"
+  ]
+ },
+ "hurl": {
+  "subtitle": "subtitles.smokemod",
+  "sounds": [
+   "smokemod:hurl"
+  ]
+ },
+ "nova": {
+  "subtitle": "subtitles.smokemod",
+  "sounds": [
+   "smokemod:nova"
+  ]
+ },
+ "drift": {
+  "subtitle": "subtitles.smokemod",
+  "sounds": [
+   "smokemod:drift"
+  ]
+ }
+}

@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" C ", "CGC", " C "],
+  "key": { "C": { "item": "minecraft:coal" }, "G": { "item": "minecraft:glass" } },
+  "result": { "id": "smokemod:smoke_core", "count": 1 }
+}

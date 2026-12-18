@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "com.smokemod.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["PlayerSizeMixin", "BlockPassMixin"],
+  "client": ["HideBodyMixin", "HideHandMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "smokemod",
+  "version": "1.0.0",
+  "name": "Smoke Walker",
+  "description": "Become living smoke and bend it to your will.",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.smokemod.SmokeMod"],
+    "client": ["com.smokemod.client.SmokeClient"]
+  },
+  "mixins": ["smokemod.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "1.21.1", "java": ">=21", "fabric-api": "*" }
+}
