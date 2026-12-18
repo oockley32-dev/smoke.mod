@@ -18,11 +18,12 @@ public final class Net {
         @Override public Type<Action> type() { return TYPE; }
     }
 
-    public record State(UUID player, boolean smoke, int grip, float energy) implements CustomPacketPayload {
+    public record State(UUID player, boolean smoke, int grip, float energy, float surge, float nova) implements CustomPacketPayload {
         public static final Type<State> TYPE = new Type<>(SmokeMod.id("state"));
         public static final StreamCodec<RegistryFriendlyByteBuf, State> CODEC = StreamCodec.composite(
                 UUIDUtil.STREAM_CODEC, State::player, ByteBufCodecs.BOOL, State::smoke,
-                ByteBufCodecs.VAR_INT, State::grip, ByteBufCodecs.FLOAT, State::energy, State::new);
+                ByteBufCodecs.VAR_INT, State::grip, ByteBufCodecs.FLOAT, State::energy,
+                ByteBufCodecs.FLOAT, State::surge, ByteBufCodecs.FLOAT, State::nova, State::new);
         @Override public Type<State> type() { return TYPE; }
     }
 

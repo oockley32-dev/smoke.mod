@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -29,11 +30,14 @@ import java.util.*;
 
 /** All gameplay is decided on the server. */
 public final class Powers {
+    private static final int FORM_TICKS = 16;   // length of the dissolve animation on the client
+    private static final int SURGE_TICKS = 9;
+
     private static final class Data {
         float energy = 100;
         LivingEntity grip;
         long formReady, surgeReady, novaReady;
-        int trail;
+        int surging, formTicks;
     }
     private static final Map<UUID, Data> DATA = new HashMap<>();
     private static Data data(ServerPlayer p) { return DATA.computeIfAbsent(p.getUUID(), k -> new Data()); }
@@ -58,7 +62,10 @@ public final class Powers {
 
     private static Net.State state(ServerPlayer p) {
         Data d = data(p);
-        return new Net.State(p.getUUID(), SmokeState.isSmoke(p), d.grip == null ? -1 : d.grip.getId(), d.energy);
+        long now = p.serverLevel().getGameTime();
+        float surge = Mth.clamp(1f - (d.surgeReady - now) / 25f, 0f, 1f);
+        float nova = Mth.clamp(1f - (d.novaReady - now) / 100f, 0f, 1f);
+        return new Net.State(p.getUUID(), SmokeState.isSmoke(p), d.grip == null ? -1 : d.grip.getId(), d.energy, surge, nova);
     }
 
     private static void sync(ServerPlayer p) {
@@ -89,7 +96,7 @@ public final class Powers {
         switch (action) {
             case Net.FORM -> {
                 if (now < d.formReady) return;
-                d.formReady = now + 15;
+                d.formReady = now + 20;
                 if (SmokeState.isSmoke(p)) {
                     if (!leave(p, false)) p.displayClientMessage(Component.literal("Not enough room to re-form."), true);
                 } else if (p.isCreative() || d.energy >= 15) enter(p);
@@ -97,7 +104,7 @@ public final class Powers {
             case Net.SURGE -> {
                 if (now < d.surgeReady || !pay(p, 12)) return;
                 d.surgeReady = now + 25;
-                d.trail = 12;
+                d.surging = SURGE_TICKS;
                 p.stopRiding();
                 p.setDeltaMovement(p.getLookAngle().scale(1.9));
                 p.hurtMarked = true;
@@ -157,6 +164,8 @@ public final class Powers {
     }
 
     private static void enter(ServerPlayer p) {
+        Data d = data(p);
+        d.formTicks = 0;
         p.stopRiding();
         SmokeState.SERVER.add(p.getUUID());
         p.refreshDimensions();
@@ -164,8 +173,10 @@ public final class Powers {
         p.getAbilities().flying = true;
         p.getAbilities().setFlyingSpeed(.07f);
         p.onUpdateAbilities();
+        // a gentle lift while the body unravels
+        p.setDeltaMovement(p.getDeltaMovement().add(0, .28, 0));
+        p.hurtMarked = true;
         play(p, SmokeMod.SHIFT_IN, 1f);
-        burst(p.serverLevel(), p.position().add(0, 1, 0), 70, .5);
         sync(p);
     }
 
@@ -178,6 +189,7 @@ public final class Powers {
             SmokeState.SERVER.add(p.getUUID());
             return false;
         }
+        data(p).formTicks = 0;
         p.refreshDimensions();
         if (!p.isCreative() && !p.isSpectator()) {
             p.getAbilities().mayfly = false;
@@ -190,7 +202,6 @@ public final class Powers {
         // short soft landing when you re-form in mid-air
         p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 60, 0, false, false, false));
         play(p, SmokeMod.SHIFT_OUT, 1f);
-        burst(p.serverLevel(), p.position().add(0, 1, 0), 50, .4);
         sync(p);
         return true;
     }
@@ -215,26 +226,43 @@ public final class Powers {
         boolean smoke = SmokeState.isSmoke(p);
         if (!p.isAlive() || p.isSpectator()) { if (smoke) leave(p, true); else release(p, false); return; }
         if (smoke) {
+            d.formTicks++;
             if (!p.isCreative()) d.energy = Math.max(0, d.energy - .25f);
             if (!p.getAbilities().mayfly) { p.getAbilities().mayfly = true; p.getAbilities().flying = true; p.onUpdateAbilities(); }
-            p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 10, 0, false, false, false));
+            // only vanish for real once the dissolve animation has finished, otherwise it could not be seen
+            if (d.formTicks >= FORM_TICKS)
+                p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 10, 0, false, false, false));
             p.resetFallDistance();
             if (d.energy <= 0 || !hasCore(p)) leave(p, false);
         } else if (d.grip == null) {
             d.energy = Math.min(100, d.energy + .6f);
         }
+
+        // eased dash: starts fast, steers with your aim, then bleeds off smoothly
+        if (d.surging > 0) {
+            d.surging--;
+            double speed = .5 + 1.5 * (d.surging / (double) SURGE_TICKS);
+            p.setDeltaMovement(p.getLookAngle().scale(speed));
+            p.hurtMarked = true;
+            p.resetFallDistance();
+            burst(p.serverLevel(), p.position().add(0, .5, 0), 6, .15);
+        }
+
         if (d.grip != null) {
             LivingEntity t = d.grip;
             if (!t.isAlive() || t.level() != p.level() || t.distanceTo(p) > 32 || !hasCore(p) || !pay(p, .5f)) {
                 release(p, false);
             } else {
+                // spring toward the hold point with some damping so the victim glides instead of snapping
                 Vec3 goal = p.getEyePosition().add(p.getLookAngle().scale(6)).subtract(0, t.getBbHeight() / 2, 0);
-                t.setDeltaMovement(goal.subtract(t.position()).scale(.35));
+                Vec3 vel = t.getDeltaMovement().scale(.45).add(goal.subtract(t.position()).scale(.18));
+                double len = vel.length();
+                if (len > 1.6) vel = vel.scale(1.6 / len);
+                t.setDeltaMovement(vel);
                 t.hurtMarked = true;
                 t.resetFallDistance();
             }
         }
-        if (d.trail > 0) { d.trail--; burst(p.serverLevel(), p.position().add(0, .5, 0), 8, .15); }
         if (p.tickCount % 2 == 0) ServerPlayNetworking.send(p, state(p));
     }
 
